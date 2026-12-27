@@ -1,17 +1,17 @@
 ---
 name: Bug report
-about: Tell us about a bug you may have identified in Dash Bootstrap Components
+about: Tell us about a bug you may have identified in Dashvis
 ---
 
 Before opening:
 
 - [Search for duplicate or closed issues](https://github.com/lewkoo/dashvis/issues?utf8=%E2%9C%93&q=is%3Aissue)
-- Read the [contributing guidelines](https://github.com/lewkoo/dashvis/blob/main/.github/CONTRIBUTING.md)
+- Read the [contributing guidelines](https://github.com/lewkoo/dashvis/blob/main/CONTRIBUTING.md)
 
 Please fill out the below information as much as possible.
 
 - dash version: `#x.x.x`
-- dash-bootstrap-components version: `#x.x.x`
+- dashvis version: `#x.x.x`
 - components affected by bug:
 
 ### What is happening?

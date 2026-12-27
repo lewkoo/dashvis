@@ -1,8 +1,138 @@
-name: Release (disabled)
-on: workflow_dispatch
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Leave blank to verify only. Enter the exact version on main to publish to npm and PyPI.'
+        required: false
+        type: string
 permissions: {}
+concurrency:
+  group: dashvis-release
+  cancel-in-progress: false
 jobs:
-  release:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - run: echo "Publishing is disabled pending release approval." && exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Require the requested version and successful main CI
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "Building dashvis $version"
+          if [[ -n "$VERSION" ]]; then
+            test "$VERSION" = "$version"
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            test "$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json conclusion --jq '.[0].conclusion')" = success
+          fi
+      - name: Build and test packages without publishing permissions
+        run: |
+          npm ci --ignore-scripts
+          npm audit
+          python -m pip install -r requirements-dev.txt
+          npm run build
+          npm test
+          python -m pytest tests/test_package.py
+          python -m build
+          python tests/check_dist.py
+          npm pack
+          mkdir -p packages/npm
+          mv dashvis-*.tgz packages/npm/
+          mv dist packages/pypi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: packages/
+          if-no-files-found: error
+          retention-days: 3
+
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: [npm, pypi]
+    environment: ${{ matrix.registry }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify registry trust without uploading or retaining credentials
+        env:
+          REGISTRY: ${{ matrix.registry }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from urllib.request import Request, urlopen
+
+          npm = os.environ["REGISTRY"] == "npm"
+          audience = "npm:registry.npmjs.org" if npm else "pypi"
+          request = Request(
+              os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=" + audience,
+              headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
+          )
+          with urlopen(request, timeout=30) as response:
+              identity = json.load(response)["value"]
+          if npm:
+              exchange = Request(
+                  "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/dashvis",
+                  headers={"Authorization": "Bearer " + identity}, method="POST",
+              )
+          else:
+              exchange = Request(
+                  "https://pypi.org/_/oidc/mint-token",
+                  data=json.dumps({"token": identity}).encode(),
+                  headers={"Content-Type": "application/json"},
+              )
+          with urlopen(exchange, timeout=30) as response:
+              if not json.load(response).get("token"):
+                  raise SystemExit("Registry returned no token")
+          print("Registry accepted this workflow's identity")
+          PY
+
+  npm:
+    if: inputs.version != ''
+    needs: verify
+    environment: npm
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+      - run: npm publish --ignore-scripts --access public ./npm/dashvis-*.tgz
+
+  pypi:
+    needs: npm
+    environment: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: pypi/

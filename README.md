@@ -1,14 +1,22 @@
 # Dashvis
 
 [![CI](https://github.com/lewkoo/dashvis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lewkoo/dashvis/actions/workflows/ci.yml)
-[![Component coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Flewkoo%2Fdashvis%2Fmain%2F.github%2Fcoverage.json)](.github/coverage.json)
+[![Component coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Flewkoo%2Fdashvis%2Fmain%2F.github%2Fcoverage.json)](https://github.com/lewkoo/dashvis/blob/0.2.0/.github/coverage.json)
 [![PyPI](https://img.shields.io/pypi/v/dashvis)](https://pypi.org/project/dashvis/)
 [![npm](https://img.shields.io/npm/v/dashvis)](https://www.npmjs.com/package/dashvis)
-[![License](https://img.shields.io/npm/l/dashvis)](LICENSE)
+[![License](https://img.shields.io/npm/l/dashvis)](https://github.com/lewkoo/dashvis/blob/0.2.0/LICENSE)
 
 Dashvis brings [vis-network](https://visjs.github.io/vis-network/docs/network/) to Plotly Dash. Draw graphs from Python, listen to browser events, and control a live network from Dash callbacks.
 
-**0.2.0 is unreleased.** This branch targets Python 3.11–3.14 and Dash 4.5.2 or later in the 4.x series. The registry badges show published versions. Read the [migration guide](MIGRATION.md) before upgrading an existing app.
+**Dashvis 0.2.0** targets Python 3.11–3.14 and Dash 4.5.2 or later in the 4.x series. The registry badges show published versions. Read the [migration guide](https://github.com/lewkoo/dashvis/blob/0.2.0/MIGRATION.md) before upgrading an existing app.
+
+## Install
+
+```sh
+python -m pip install dashvis==0.2.0
+```
+
+Dash serves the bundled JavaScript locally by default. Node.js is only needed to build from source.
 
 ## Install from this checkout
 
@@ -60,7 +68,7 @@ Use stable node and edge IDs to preserve identity across updates. For navigation
 
 Run examples as modules from the repository root, for example `python -m usage_examples.08_clustering`. Use `help(DashNetwork)` for the full generated property reference.
 
-| Examples in [usage_examples](usage_examples) | What to try |
+| Examples in [usage_examples](https://github.com/lewkoo/dashvis/tree/0.2.0/usage_examples) | What to try |
 | --- | --- |
 | 01–02 | Replace data, configure layout and inspect options |
 | 03–05 | Subscribe to browser, physics and drawing events |
@@ -72,4 +80,4 @@ Run examples as modules from the repository root, for example `python -m usage_e
 
 Set an event group to `True` for all its events or pass a list of event names. Use command properties as Dash outputs. Boolean actions reset after execution. Read query results from the same property under `result`. Coordinate conversions return an x/y pair directly.
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [MIT](LICENSE) or [Apache 2.0](LICENSE-APACHE-2.0)
+[Contributing](https://github.com/lewkoo/dashvis/blob/0.2.0/CONTRIBUTING.md) · [Security](https://github.com/lewkoo/dashvis/blob/0.2.0/SECURITY.md) · [Changes](https://github.com/lewkoo/dashvis/blob/0.2.0/CHANGELOG.md) · [MIT](https://github.com/lewkoo/dashvis/blob/0.2.0/LICENSE) or [Apache 2.0](https://github.com/lewkoo/dashvis/blob/0.2.0/LICENSE-APACHE-2.0)

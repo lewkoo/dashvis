@@ -1,6 +1,6 @@
 # Migrating from 0.1.x to 0.2.0
 
-Use Python 3.11 or newer and Dash 4.5.2–4.x. Change `app.run_server()` to `app.run()`. Use the installation steps in the README for this unreleased version. The component now uses vis-network 10 and vis-data 8. Update any separately hosted stylesheets to match.
+Use Python 3.11 or newer and Dash 4.5.2–4.x. Change `app.run_server()` to `app.run()`. Upgrade with `python -m pip install --upgrade dashvis==0.2.0`. The component now uses vis-network 10 and vis-data 8. Update any separately hosted stylesheets to match.
 
 ## Move JavaScript out of Dash properties
 

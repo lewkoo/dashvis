@@ -8,7 +8,7 @@
 
 Dashvis brings [vis-network](https://visjs.github.io/vis-network/docs/network/) to Plotly Dash. Draw graphs from Python, listen to browser events, and control a live network from Dash callbacks.
 
-**0.2.0 is unreleased.** This branch targets Python 3.11–3.14 and Dash 4.5 or later in the 4.x series. The registry badges show published versions. Read the [migration guide](MIGRATION.md) before upgrading an existing app.
+**0.2.0 is unreleased.** This branch targets Python 3.11–3.14 and Dash 4.5.2 or later in the 4.x series. The registry badges show published versions. Read the [migration guide](MIGRATION.md) before upgrading an existing app.
 
 ## Install from this checkout
 

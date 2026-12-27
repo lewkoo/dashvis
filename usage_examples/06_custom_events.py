@@ -64,8 +64,8 @@ app.layout = html.Div([
     html.Br(),
     html.Div([
         html.H4("Select event name:"),
-        dcc.Dropdown(id='event-name-selection', options=network_events),
-        html.Label("Registered callback callback"),
+        dcc.Dropdown(id='event-name-selection', options=network_events, value='click'),
+        html.Label("Registered callback"),
         dcc.Dropdown(id="callback-input", options=["logEvent"], value="logEvent", clearable=False),
         html.Button("Register custom callback", id="register-on-event"),
         html.Button("De-register custom callback", id="register-off-event"),
@@ -76,7 +76,7 @@ app.layout = html.Div([
 
 # noinspection PyUnusedLocal
 @app.callback(Output('network', 'on'), Input('register-on-event', 'n_clicks'),
-              State('event-name-selection', 'value'), State('callback-input', 'value'), prevent_initial_call=False)
+              State('event-name-selection', 'value'), State('callback-input', 'value'), prevent_initial_call=True)
 def register_single_on_function(n_clicks, selected_event, code_input):
     if not selected_event:
         return None
@@ -89,7 +89,7 @@ def register_single_on_function(n_clicks, selected_event, code_input):
 
 # noinspection PyUnusedLocal
 @app.callback(Output('network', 'off'), Input('register-off-event', 'n_clicks'),
-              State('event-name-selection', 'value'), State('callback-input', 'value'), prevent_initial_call=False)
+              State('event-name-selection', 'value'), State('callback-input', 'value'), prevent_initial_call=True)
 def register_single_off_function(n_clicks, selected_event, code_input):
     if not selected_event:
         return None
@@ -102,7 +102,7 @@ def register_single_off_function(n_clicks, selected_event, code_input):
 
 # noinspection PyUnusedLocal
 @app.callback(Output('network', 'once'), Input('register-once-event', 'n_clicks'),
-              State('event-name-selection', 'value'), State('callback-input', 'value'), prevent_initial_call=False)
+              State('event-name-selection', 'value'), State('callback-input', 'value'), prevent_initial_call=True)
 def register_single_once_function(n_clicks, selected_event, code_input):
     if not selected_event:
         return None

@@ -1,127 +1,75 @@
-<p align="center">
-  <a href="https://github.com/lewkoo/dashvis">
-    <img src="https://github.com/lewkoo/dashvis/blob/main/readme_images/DashVis_Logo.png?raw=true" alt="vis.js logo" width="500" height="200">
-  </a>
-</p>
+# Dashvis
 
-<h3 align="center">DashVis Component</h3>
+[![CI](https://github.com/lewkoo/dashvis/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lewkoo/dashvis/actions/workflows/ci.yml)
+[![Component coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Flewkoo%2Fdashvis%2Fmain%2F.github%2Fcoverage.json)](.github/coverage.json)
+[![PyPI](https://img.shields.io/pypi/v/dashvis)](https://pypi.org/project/dashvis/)
+[![npm](https://img.shields.io/npm/v/dashvis)](https://www.npmjs.com/package/dashvis)
+[![License](https://img.shields.io/npm/l/dashvis)](LICENSE)
 
-<p align="center">
-  Full implementation of vis.js network framework for Plotly Dash
-  <br>
-  <a href="https://visjs.github.io/vis-network/docs/network/">Explore the documentation</a>
-  ·
-  <a href="https://github.com/lewkoo/dashvis/issues/new?template=bug.md">Report a bug</a>
-  ·
-  <a href="https://github.com/lewkoo/dashvis/issues/new?template=feature.md">Request a feature</a>
-  <br>
-  <br>
-  <img alt="GitHub Actions" src="https://github.com/facultyai/dash-bootstrap-components/workflows/Tests/badge.svg?branch=main">
-  <img alt="GitHub" src="https://img.shields.io/github/license/lewkoo/dashvis">
-  <img alt="npm" src="https://img.shields.io/npm/v/dashvis">
-  <img alt="PyPI" src="https://img.shields.io/pypi/v/dashvis">
-  <img alt="PyPI - Python Version" src="https://img.shields.io/pypi/pyversions/dashvis">
-</p>
+Dashvis brings [vis-network](https://visjs.github.io/vis-network/docs/network/) to Plotly Dash. Draw graphs from Python, listen to browser events, and control a live network from Dash callbacks.
 
-A full implementation of [vis.js][visjs-homepage] Network component for [Dash Plotly][dash-homepage]. Useful for displaying dynamic, automatically organised, customizable network views.
+**0.2.0 is unreleased.** This branch targets Python 3.11–3.14 and Dash 4.5 or later in the 4.x series. The registry badges show published versions. Read the [migration guide](MIGRATION.md) before upgrading an existing app.
 
-## Table of contents
+## Install from this checkout
 
-- [Table of contents](#table-of-contents)
-- [Installation](#installation)
-  - [PyPI](#pypi)
-- [Quick start](#quick-start)
-- [See how it is used](#see-how-it-is-used)
-- [Advanced examples](#advanced-examples)
-- [Linking a stylesheet](#linking-a-stylesheet)
-- [Contributing](#contributing)
-- [Future work 🔨](#future-work-)
-
-## Installation
-
-### PyPI
-
-You can install _dashvis_ with `pip`:
+Use Node.js 24 and an activated Python virtual environment. On Windows activate with `.venv\Scripts\Activate.ps1`.
 
 ```sh
-pip install dashvis
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+npm ci --ignore-scripts
+npm run build
+python -m pip install .
+python usage.py
 ```
+
+Open http://127.0.0.1:8050 and edit the network data. The Python distribution contains the browser bundle. Installed apps only need Python and Dash.
 
 ## Quick start
 
-_dashvis_ exposes a single component, _DashNetwork_. Simply create one and include it in your Dash layout. Simplest example:
-
 ```python
-import dash
-from dash import html
+from dash import Dash, Input, Output, html
 from dashvis import DashNetwork
 
-app = dash.Dash()
+app = Dash(__name__)
 app.layout = html.Div([
-    DashNetwork()
+    DashNetwork(
+        id="graph",
+        style={"height": "400px"},
+        data={
+            "nodes": [{"id": 1, "label": "Kyiv"}, {"id": 2, "label": "Lviv"}],
+            "edges": [{"id": "route", "from": 1, "to": 2}],
+        },
+        enableHciEvents=["select"],
+    ),
+    html.Pre(id="selection"),
 ])
 
-if __name__ == '__main__':
-    app.run_server(debug=True)
+@app.callback(Output("selection", "children"), Input("graph", "select"))
+def selection(event):
+    return str((event or {}).get("nodes", []))
+
+if __name__ == "__main__":
+    app.run()
 ```
 
-## See how it is used
+Use stable node and edge IDs to preserve identity across updates. For navigation and manipulation controls, serve the matching vis-network CSS from your app's assets folder or pass `external_stylesheets=[VIS_NETWORK_STYLESHEET]` to Dash after importing the constant from `dashvis.stylesheets`. Keep local script serving enabled for unpublished builds.
 
-A simple usage example is provided in `usage.py`.
+## API and examples
 
-1. Run: 
-```shell
-python -m venv dashvis-venv 
-source dashvis-venv/bin/activate 
-pip install -r requirements.txt
-npm install
-npm run build
-python usage.py
-```
-2. Visit <http://localhost:8050> in your web browser
+Run examples as modules from the repository root, for example `python -m usage_examples.08_clustering`. Use `help(DashNetwork)` for the full generated property reference.
 
-## Advanced examples
+| Examples in [usage_examples](usage_examples) | What to try |
+| --- | --- |
+| 01–02 | Replace data, configure layout and inspect options |
+| 03–05 | Subscribe to browser, physics and drawing events |
+| 06 | Register, remove or run a named listener once |
+| 07 | Resize the graph and convert DOM and canvas coordinates |
+| 08–09 | Cluster nodes and edit the network |
+| 10–11 | Query positions and connections, move nodes and control simulation |
+| 12–13 | Select nodes and edges, focus, move and fit the viewport |
 
-Examples which cover the entire API of `vis.js` are available in `usage_examples` folder. 
-Running them requires PYTHONPATH to be made aware of `dashvis`.
-Simply run:
-```shell
-export PYTHONPATH="${PYTHONPATH}:./dashvis"
-````
-and then run any example from repo root directory of the repository:
-```shell
-python usage_examples/<example_name>.py
-```
+Set an event group to `True` for all its events or pass a list of event names. Use command properties as Dash outputs. Boolean actions reset after execution. Read query results from the same property under `result`. Coordinate conversions return an x/y pair directly.
 
-## Linking a stylesheet
-
-dashvis doesn't come with CSS included. 
-If you enable network manipulation or navigation features, you need to include a stylesheet to draw those components of
-the network.
-
-For convenience, links to vis.js stylesheets are included for you and can be used as follows:
-
-```python
-import dash
-import dashvis.stylesheets
-
-app = dash.Dash(external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET])
-```
-
-## Contributing
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md)
-
-## Future work 🔨
-
-- [x] Update `usage.py`
-- [x] Fix two disabled `vis.js` function calls
-- [ ] Write tests
-- [ ] Add tests and code coverage badges
-- [x] Update this README
-
-[dash-homepage]: https://dash.plotly.com/
-[visjs-homepage]: https://visjs.github.io/vis-network/docs/network/
-[bug-report]: https://github.com/lewkoo/dashvis/issues/new?template=bug.md
-[feature-request]: https://github.com/lewkoo/dashvis/issues/new?template=feature.md
-[contribution-guide]: https://github.com/lewkoo/dashvis/blob/main/.github/CONTRIBUTING.md
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [MIT](LICENSE) or [Apache 2.0](LICENSE-APACHE-2.0)

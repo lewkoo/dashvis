@@ -102,7 +102,6 @@ function clusterOptions(input) {
 }
 
 function updateData(dataset, items) {
-    if (!Array.isArray(items)) throw new TypeError('Expected an array of graph items');
     const ids = new Set(items.map(item => item.id));
     dataset.remove(dataset.getIds().filter(id => !ids.has(id)));
     // vis-data assigns missing IDs in place.
@@ -168,16 +167,30 @@ export default class DashNetwork extends Component {
         this.sequence = 0;
     }
 
-    componentDidMount() {
-        const {data, options, setProps} = this.props;
+    syncData(data) {
+        for (const key of ['nodes', 'edges']) {
+            if (!Array.isArray(data?.[key]) || data[key].some(item => !item || typeof item !== 'object' || Array.isArray(item))) {
+                throw new TypeError('Expected arrays of node and edge objects');
+            }
+        }
         updateData(this.nodes, data.nodes);
         updateData(this.edges, data.edges);
+    }
+
+    componentDidMount() {
+        const {data, options, setProps} = this.props;
+        this.syncData(data);
         this.net = new Network(this.container.current, {nodes: this.nodes, edges: this.edges}, prepareOptions(options));
         this.bindEvents();
+        this.bindCustomEvents({});
         setProps?.({getSeed: this.net.getSeed()});
     }
 
     componentWillUnmount() {
+        this.destroyNetwork();
+    }
+
+    destroyNetwork() {
         const net = this.net;
         this.net = null;
         this.listeners.clear();
@@ -218,29 +231,31 @@ export default class DashNetwork extends Component {
         this.props.setProps?.({[name]: params});
     }
 
-    componentDidUpdate(previous) {
+    bindCustomEvents(previous) {
         const {net, props} = this;
-        if (!net) return;
-        if (props.destroy) {
-            this.componentWillUnmount();
-            return;
-        }
-        const changed = key => props[key] != null && props[key] !== previous[key];
-        if (changed('data')) {
-            updateData(this.nodes, props.data.nodes);
-            updateData(this.edges, props.data.edges);
-        }
-        if (changed('options')) net.setOptions(prepareOptions(props.options));
-        if (Object.keys(events).some(key => previous[key] !== props[key])) this.bindEvents();
-
         for (const method of ['on', 'off', 'once']) {
-            if (!changed(method)) continue;
+            if (!props[method] || props[method] === previous[method]) continue;
             const {event_name, callback: name} = props[method];
             if (!Object.values(events).some(names => names.includes(event_name))) throw new TypeError('Unknown network event');
             const fn = callback(name);
             if (method === 'on') net.off(event_name, fn);
             net[method](event_name, fn);
         }
+    }
+
+    componentDidUpdate(previous) {
+        const {net, props} = this;
+        if (!net) return;
+        if (props.destroy) {
+            this.destroyNetwork();
+            return;
+        }
+        const changed = key => props[key] != null && props[key] !== previous[key];
+        if (changed('data')) this.syncData(props.data);
+        if (changed('options')) net.setOptions(prepareOptions(props.options));
+        if (Object.keys(events).some(key => previous[key] !== props[key])) this.bindEvents();
+
+        this.bindCustomEvents(previous);
         const updates = {};
         for (const method of actions) {
             if (changed(method) && props[method] === true) {

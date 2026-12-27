@@ -218,3 +218,15 @@ test('ignores incomplete edge operations', () => {
     net.on.mock.calls[0][1]({controlEdge:{from:0}});
     expect(setProps).not.toHaveBeenCalled();
 });
+test.each([{}, {nodes:[null], edges:[]}, {nodes:[], edges:[false]}, {nodes:[],edges:{}}])(
+    'rejects invalid graph data before replacing either collection %j', data => {
+        const [, sets] = mount();
+        const before = sets.nodes.getIds();
+        expect(() => update({data})).toThrow(/node and edge/);
+        expect(sets.nodes.getIds()).toEqual(before);
+    });
+test.each(['on','once'])('%s registers at mount and stays stable', key => {
+    mount({[key]:{event_name:'click',callback:'handler'}});
+    update({style:{}});
+    expect(net[key]).toHaveBeenCalledExactlyOnceWith('click',handler);
+});

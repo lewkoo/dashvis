@@ -1,5 +1,5 @@
-import re
 import importlib
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from threading import Thread
@@ -76,6 +76,19 @@ def test_controls(browser, number, button, output, pattern):
             result.to_have_text(re.compile(pattern))
         else:
             result.to_have_value(re.compile(pattern))
+
+
+def test_named_callback_in_browser(browser):
+    app = dash.Dash(__name__)
+    app.index_string = app.index_string.replace(
+        "{%renderer%}",
+        "<script>window.dashvisCallbacks = {count: () => document.title = 'Clicked'}</script>{%renderer%}",
+    )
+    app.layout = DashNetwork(id="network", style={"height": "300px"},
+                             on={"event_name": "click", "callback": "count"})
+    with app_page(browser, app) as page:
+        page.locator("canvas").click()
+        expect(page).to_have_title("Clicked")
 
 
 def test_pages(browser):

@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT OR Apache-2.0"
 authors = [{name = "Levko Ivanchuk", email = "lewkoo@gmail.com"}]
 requires-python = ">=3.11"
-dependencies = ["dash>=4.5,<5"]
+dependencies = ["dash>=4.5.2,<5"]
 
 [project.urls]
 Homepage = "https://github.com/lewkoo/dashvis"

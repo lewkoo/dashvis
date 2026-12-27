@@ -60,848 +60,228 @@ export const FitOptions = PropTypes.shape({
     ])
 });
 
-function withoutProperties(obj, props) {
-    const { [props]: unused, ...rest } = obj;
-    return rest
+const events = {
+    enableHciEvents: [
+        'click', 'doubleClick', 'oncontext', 'hold', 'release', 'select', 'selectNode', 'selectEdge',
+        'deselectNode', 'deselectEdge', 'dragStart', 'dragging', 'dragEnd', 'controlNodeDragging',
+        'controlNodeDragEnd', 'hoverNode', 'blurNode', 'hoverEdge', 'blurEdge', 'zoom', 'showPopup', 'hidePopup',
+    ],
+    enablePhysicsEvents: ['startStabilizing', 'stabilizationProgress', 'stabilizationIterationsDone', 'stabilized'],
+    enableOtherEvents: ['resize', 'initRedraw', 'beforeDrawing', 'afterDrawing', 'animationFinished', 'configChange'],
+};
+
+function callback(name) {
+    const registry = window.dashvisCallbacks;
+    if (typeof name === 'string' && /^[a-zA-Z_$][\w$]*$/.test(name) &&
+        registry && Object.hasOwn(registry, name) && typeof registry[name] === 'function') {
+        return registry[name];
+    }
+    throw new TypeError('Expected a registered dashvisCallbacks name');
 }
 
+function resolveFields(obj, fields) {
+    for (const key of fields) {
+        if (typeof obj?.[key] === 'string') obj[key] = callback(obj[key]);
+    }
+}
+
+function prepareOptions(input) {
+    const options = structuredClone(input ?? {});
+    resolveFields(options.manipulation, ['addNode', 'addEdge', 'editNode', 'editEdge', 'deleteNode', 'deleteEdge']);
+    for (const node of [options.nodes, ...Object.values(options.groups ?? {})]) {
+        resolveFields(node, ['ctxRenderer']);
+        resolveFields(node?.chosen, ['node', 'label']);
+    }
+    return options;
+}
+
+function clusterOptions(input) {
+    const options = structuredClone(input ?? {});
+    resolveFields(options, ['joinCondition', 'processProperties']);
+    return options;
+}
+
+function updateData(dataset, items) {
+    if (!Array.isArray(items)) throw new TypeError('Expected an array of graph items');
+    const ids = new Set(items.map(item => item.id));
+    dataset.remove(dataset.getIds().filter(id => !ids.has(id)));
+    // vis-data assigns missing IDs in place.
+    dataset.update(structuredClone(items));
+}
+
+const actions = [
+    'redraw', 'enableEditMode', 'disableEditMode', 'addNodeMode', 'editNode', 'addEdgeMode',
+    'editEdgeMode', 'deleteSelected', 'storePositions', 'startSimulation', 'stopSimulation',
+    'unselectAll', 'releaseNode',
+];
+
+const commands = {
+    setSize: (net, p) => net.setSize(p.width, p.height),
+    updateEdge: (net, p) => net.updateEdge(p.startEdgeId, p.options),
+    updateClusteredNode: (net, p) => net.updateClusteredNode(p.clusteredNodeId, p.options),
+    moveNode: (net, p) => net.moveNode(p.nodeId, p.x, p.y),
+    stabilize: (net, iterations) => net.stabilize(iterations),
+    selectNodes: (net, p) => net.selectNodes(p.nodeIds, p.highlightEdges),
+    selectEdges: (net, p) => net.selectEdges(p.edgeIds),
+    setSelection: (net, p) => net.setSelection(p.selection, p.options),
+    focus: (net, p) => net.focus(p.nodeId, p.options),
+    moveTo: (net, p) => net.moveTo(p.options),
+    fit: (net, p) => net.fit(p.options),
+};
+
+const queries = {
+    findNode: (net, p) => net.findNode(p.nodeId).map(String),
+    getClusteredEdges: (net, p) => net.getClusteredEdges(p.baseEdgeId).map(String),
+    getBaseEdges: (net, p) => net.getBaseEdges(p.clusteredEdgeId).map(String),
+    isCluster: (net, p) => net.isCluster(p.nodeId),
+    getNodesInCluster: (net, p) => net.getNodesInCluster(p.clusteredNodeId).map(String),
+    getPositions: (net, p) => net.getPositions(p.nodeIds),
+    getPosition: (net, p) => net.getPosition(p.nodeId),
+    getBoundingBox: (net, p) => net.getBoundingBox(p.nodeId),
+    getConnectedNodes: (net, p) => net.getConnectedNodes(p.nodeId, p.direction),
+    getConnectedEdges: (net, p) => net.getConnectedEdges(p.nodeId),
+    getNodeAt: (net, p) => net.getNodeAt(p.position) ?? null,
+    getEdgeAt: (net, p) => net.getEdgeAt(p.position) ?? null,
+};
+
+const clusters = {
+    cluster: (net, p) => net.cluster(clusterOptions(p.options)),
+    clusterByConnection: (net, p) => net.clusterByConnection(p.nodeId, clusterOptions(p.options)),
+    clusterNodesByConnection: (net, p) => p.nodeIds.forEach(id => net.clusterByConnection(id, clusterOptions(p.options))),
+    clusterByConnections: (net, p) => p.nodeIds.forEach((id, i) => net.clusterByConnection(id, clusterOptions(p.options[i]))),
+    clusterByHubsize: (net, p) => net.clusterByHubsize(p.hubsize, clusterOptions(p.options)),
+    clusterOutliers: (net, p) => net.clusterOutliers(clusterOptions(p.options)),
+    openCluster: (net, p) => net.openCluster(p.nodeId),
+};
+
 /**
- * A full implementation of [vis.js](https://visjs.github.io/vis-network/docs/network/)
- * Network component for Dash Plotly.
- * Useful for displaying dynamic, automatically organised, customizable network views.
+ * Interactive vis-network graph for Dash.
  */
 export default class DashNetwork extends Component {
-
     constructor(props) {
         super(props);
-        this.nodes = new DataSet()
-        this.edges = new DataSet()
-        this.net = 0
-        this.active_functions = {}
-        this.state = {canvasToDOM: null, DOMtoCanvas: null}
-    }
-
-    prepareOptions(options) {
-
-        try {
-            if (typeof(options.manipulation.addNode) === 'string') {
-                options.manipulation.addNode = this.convertStringToFunction(options.manipulation.addNode);
-            } else {
-                options.manipulation.addNode = function (nodeData, callback) {
-                    callback(nodeData);
-                }
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input addNode function string");
-        }
-
-        try {
-            if (typeof(options.manipulation.addEdge) === 'string') {
-                options.manipulation.addEdge = this.convertStringToFunction(options.manipulation.addEdge);
-            } else {
-                options.manipulation.addEdge = function (edgeData, callback) {
-                    callback(edgeData);
-                }
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input addEdge function string");
-        }
-
-        try {
-            if (typeof(options.manipulation.editNode) === 'string') {
-                options.manipulation.editNode = this.convertStringToFunction(options.manipulation.editNode);
-            } else {
-                delete options.manipulation.editNode;
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input editNode function string");
-        }
-
-        try {
-            if (typeof(options.manipulation.editEdge) === 'string') {
-                options.manipulation.editEdge = this.convertStringToFunction(options.manipulation.editEdge);
-            } else {
-                delete options.manipulation.editEdge;
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input editEdge function string");
-        }
-
-        try {
-            if (typeof(options.manipulation.deleteNode) === 'string') {
-                options.manipulation.deleteNode = this.convertStringToFunction(options.manipulation.deleteNode);
-            } else {
-                delete options.manipulation.deleteNode;
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input deleteNode function string");
-        }
-
-        try {
-            if (typeof(options.manipulation.deleteEdge) === 'string') {
-                options.manipulation.deleteEdge = this.convertStringToFunction(options.manipulation.deleteEdge);
-            } else {
-                delete options.manipulation.deleteEdge;
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input deleteEdge function string");
-        }
-        
-        try {
-            if (typeof(options.nodes.ctxRenderer) === 'string') {
-                options.nodes.ctxRenderer = this.convertStringToFunction(options.nodes.ctxRenderer);
-            } else {
-                delete options.nodes.ctxRenderer;
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input ctxRenderer function string");
-        }
-
-        try {
-           if (typeof(options.nodes.chosen) === 'object') {
-                    if (typeof(options.nodes.chosen.node) === 'string') {
-                        options.nodes.chosen.node = this.convertStringToFunction(options.nodes.chosen.node);
-                    }
-                    if (typeof(options.nodes.chosen.label) === 'string') {
-                        options.nodes.nodes.chosen.label = this.convertStringToFunction(options.nodes.chosen.label);
-                    }
-                }
-        } catch (exception) {
-            console.log("Error: failed to parse input chosen function string");
-        }
-
-        try {
-            if (typeof (options.groups) === 'object' && options.groups !== null) {
-                for (const [key, value] of Object.entries(options.groups)) {
-                    if (typeof (value.shape) === 'string' && value.shape.startsWith('custom')) {
-                        if (typeof (value.ctxRenderer) === 'string') {
-                            value.ctxRenderer = this.convertStringToFunction(value.ctxRenderer);
-
-                        }
-                    }
-
-                    if (typeof (value.chosen) === 'object') {
-                        if (typeof (value.chosen.node) === 'string') {
-                            value.chosen.node = this.convertStringToFunction(value.chosen.node);
-                        }
-                        if (typeof (value.chosen.label) === 'string') {
-                            value.chosen.label = this.convertStringToFunction(value.chosen.label);
-                        }
-                    }
-
-                }
-            }
-        } catch (exception) {
-            console.log("Error: failed to parse input group function string");
-        }
-
-        return options;
+        this.container = React.createRef();
+        this.nodes = new DataSet();
+        this.edges = new DataSet();
+        this.listeners = new Map();
+        this.responses = {};
+        this.sequence = 0;
     }
 
     componentDidMount() {
-        const {id, data, options, enableHciEvents, enablePhysicsEvents, enableOtherEvents, setProps} = this.props;
-
-        const hci_events = [
-            'click','doubleClick','oncontext','hold','release','select','selectNode','selectEdge','deselectNode',
-            'deselectEdge','dragStart','dragging','dragEnd','controlNodeDragging','controlNodeDragEnd','hoverNode',
-            'blurNode','hoverEdge','blurEdge','zoom','showPopup','hidePopup',
-        ]
-
-        const physics_events = [
-            'startStabilizing','stabilizationProgress','stabilizationIterationsDone','stabilized',
-        ]
-
-        const other_events = [
-            'resize', 'initRedraw', 'beforeDrawing', 'afterDrawing', 'animationFinished', 'configChange',
-        ]
-
-        const gd = document.getElementById(id);
-        this.nodes.add(data.nodes)
-        this.edges.add(data.edges)
-
-        this.net = new Network(gd, {nodes: this.nodes, edges: this.edges}, this.prepareOptions(options))
-        this.registerGroupCallbacks(enableHciEvents, hci_events, this.props, setProps);
-        this.registerGroupCallbacks(enablePhysicsEvents, physics_events, this.props, setProps);
-        this.registerGroupCallbacks(enableOtherEvents, other_events, this.props, setProps);
-
-        // Set some static props from the network
-        setProps( { getSeed: this.net.getSeed() } );
+        const {data, options, setProps} = this.props;
+        updateData(this.nodes, data.nodes);
+        updateData(this.edges, data.edges);
+        this.net = new Network(this.container.current, {nodes: this.nodes, edges: this.edges}, prepareOptions(options));
+        this.bindEvents();
+        setProps?.({getSeed: this.net.getSeed()});
     }
 
-    componentWillUnmount(){
-        // Unload the network
-        this.net.destroy();
+    componentWillUnmount() {
+        const net = this.net;
         this.net = null;
-
+        this.listeners.clear();
+        net?.destroy();
     }
 
-    registerGroupCallbacks(event_list, all_events, props, setProps) {
-        let group_events = event_list;
-        if (event_list === true) {
-            group_events = all_events
-        } else if (event_list === false) {
-            group_events = []
-        }
-        // Ensure that only valid event names are being listened to; ignore everything else
-        if(group_events && group_events.length > 0){
-            group_events = group_events.filter(e => all_events.includes(e))
-        }
-        // Register Grouped Events Callbacks
-        this.registerCallbacks(group_events, props, setProps);
-    }
-
-    registerCallbacks(group_events, props, setProps) {
-        for (let i = 0; i < group_events.length; i++) {
-            let event_name = group_events[i];
-            this.net.addEventListener(event_name, function (params) {
-                // deselectNode and deselectEdge have circular references which need to be removed first
-                // before serialization can proceed
-                if (event_name === 'deselectNode' || event_name === 'deselectEdge') {
-
-                   params['previousSelection']['edges'] = params['previousSelection']['edges'].map(edge => {
-                       return {
-                            id: edge.id,
-                       };
-                   });
-
-                   params['previousSelection']['nodes'] = params['previousSelection']['nodes'].map(node => {
-                       return {
-                            id: node.id,
-                       };
-                   });
+    bindEvents() {
+        for (const [flag, names] of Object.entries(events)) {
+            const enabled = this.props[flag];
+            for (const name of names) {
+                const listener = this.listeners.get(name);
+                if (enabled === true || (Array.isArray(enabled) && enabled.includes(name))) {
+                    if (listener) continue;
+                    const handler = params => this.reportEvent(name, params);
+                    this.listeners.set(name, handler);
+                    this.net.on(name, handler);
+                } else if (listener) {
+                    this.net.off(name, listener);
+                    this.listeners.delete(name);
                 }
-
-                if (setProps) {
-
-                    if (event_name === 'controlNodeDragEnd') {
-                        if (params.controlEdge.from === undefined || params.controlEdge.to === undefined) {
-                            return;
-                        } 
-                    }
-
-                    const cur_event = event_name;
-                    if (props[cur_event] !== params && JSON.stringify(params) === "{}") {
-                        params[cur_event + " ID"] = Math.floor(Math.random() * 100);
-                    }
-                    setProps({[cur_event]: params});
-                }
-            });
+            }
         }
     }
 
-    convertStringToFunction(function_string) {
-        try {
-            return new Function('return ' + function_string)();
-        } catch (exception) {
-            console.log("Error: failed to parse input function string");
-            return null;
+    reportEvent(name, params) {
+        if (!this.net) return;
+        if (name === 'controlNodeDragEnd' && (params?.controlEdge?.from == null || params.controlEdge.to == null)) return;
+        if ((name === 'deselectNode' || name === 'deselectEdge') && params?.previousSelection) {
+            const ids = items => items.map(item => ({id: item.id ?? item}));
+            const {nodes, edges} = params.previousSelection;
+            params = {...params, previousSelection: {nodes: ids(nodes), edges: ids(edges)}};
         }
+        // Canvas contexts and empty notifications need a serializable, distinct payload.
+        if (params == null || name === 'beforeDrawing' || name === 'afterDrawing' ||
+            (typeof params === 'object' && !Object.keys(params).length)) {
+            params = {[`${name} ID`]: ++this.sequence};
+        }
+        this.props.setProps?.({[name]: params});
     }
 
-    createClusterOptions(cluster_options) {
-        try {
-            let cluster_options_obj = {};
-            if (cluster_options) {
-                cluster_options_obj = {
-                    joinCondition: this.convertStringToFunction(cluster_options.joinCondition),
-                    processProperties: this.convertStringToFunction(cluster_options.processProperties),
-                    clusterNodeProperties: cluster_options.clusterNodeProperties,
-                    clusterEdgeProperties: cluster_options.clusterEdgeProperties,
+    componentDidUpdate(previous) {
+        const {net, props} = this;
+        if (!net) return;
+        if (props.destroy) {
+            this.componentWillUnmount();
+            return;
+        }
+        const changed = key => props[key] != null && props[key] !== previous[key];
+        if (changed('data')) {
+            updateData(this.nodes, props.data.nodes);
+            updateData(this.edges, props.data.edges);
+        }
+        if (changed('options')) net.setOptions(prepareOptions(props.options));
+        if (Object.keys(events).some(key => previous[key] !== props[key])) this.bindEvents();
+
+        for (const method of ['on', 'off', 'once']) {
+            if (!changed(method)) continue;
+            const {event_name, callback: name} = props[method];
+            if (!Object.values(events).some(names => names.includes(event_name))) throw new TypeError('Unknown network event');
+            const fn = callback(name);
+            if (method === 'on') net.off(event_name, fn);
+            net[method](event_name, fn);
+        }
+        const updates = {};
+        for (const method of actions) {
+            if (changed(method) && props[method] === true) {
+                net[method]();
+                updates[method] = false;
+            }
+        }
+        for (const [method, run] of Object.entries(commands)) {
+            if (changed(method)) run(net, props[method]);
+        }
+        for (const [method, run] of Object.entries(clusters)) {
+            if (!changed(method)) continue;
+            run(net, props[method]);
+            if (props[method].stabilize) {
+                const {fit} = net.physics.options.stabilization;
+                net.setOptions({physics: {stabilization: {fit: false}}});
+                try {
+                    net.stabilize();
+                } finally {
+                    net.setOptions({physics: {stabilization: {fit}}});
                 }
             }
-            return cluster_options_obj;
-        } catch (exception) {
-            console.log("Error: failed to parse input cluster options");
-            return null;
         }
+        for (const method of [...Object.keys(queries), 'canvasToDOM', 'DOMtoCanvas']) {
+            if (!changed(method) || isEqual(props[method], this.responses[method])) continue;
+            const input = props[method];
+            const response = queries[method] ? {...input, result: queries[method](net, input)} : net[method](input);
+            updates[method] = this.responses[method] = response;
+        }
+        for (const method of ['getSelection', 'getSelectedNodes', 'getSelectedEdges', 'getScale',
+            'getViewPosition', 'getOptionsFromConfigurator']) {
+            const value = net[method]();
+            if (!isEqual(value, props[method])) updates[method] = value;
+        }
+        if (Object.keys(updates).length) props.setProps?.(updates);
     }
-
-    post_clustering_stabilize() {
-        const fit_value_backup = JSON.parse(JSON.stringify(this.net.physics.options.stabilization.fit));
-        this.net.setOptions({ physics: { stabilization: { fit: false } } });
-        this.net.stabilize();
-        this.net.setOptions({ physics: { stabilization: { fit: fit_value_backup } } });
-    }
-
-    componentDidUpdate(nextProps) {
-
-        const {setProps} = this.props;
-
-        if (this.props.data !== nextProps.data) {
-            const new_id_nodes = this.props.data.nodes.map(function (x) {
-                return x.id
-            })
-            const remove_aim_nodes = this.nodes.getIds().filter(function (x) {
-                return new_id_nodes.indexOf(x) === -1
-            })
-            this.nodes.remove(remove_aim_nodes)
-            this.nodes.update(this.props.data.nodes)
-
-            const new_id_edges = this.props.data.edges.map(function (x) {
-                return x.id
-            })
-            const remove_aim_edges = this.edges.getIds().filter(function (x) {
-                return new_id_edges.indexOf(x) === -1
-            })
-            this.edges.remove(remove_aim_edges)
-            this.edges.update(this.props.data.edges)
-
-            setProps({ data: this.props.data })
-        }
-
-        if (this.props.options !== nextProps.options) {
-            this.net.setOptions(this.prepareOptions(nextProps.options));
-        }
-
-        // Handle destroy action
-        if (nextProps.destroy === true){
-            this.net.destroy()
-        }
-
-        // Handle on, off, once 'function' calls
-        if (this.props.on && this.props.on !== nextProps.on) {
-            const func = this.convertStringToFunction(this.props.on.callback)
-            if (func) {
-                this.net.on(this.props.on.event_name, func);
-                this.active_functions[func.name] = func
-                setProps(nextProps.on, this.props.on);
-            }
-        }
-
-        if (this.props.off && this.props.off !== nextProps.off) {
-            let func = null;
-            let func_pointer = null;
-            if (this.props.off.callback) {
-                func = this.convertStringToFunction(this.props.off.callback)
-                func_pointer = this.active_functions[func.name];
-            }
-
-            if (func) {
-                this.net.off(this.props.off.event_name, func_pointer);
-                delete this.active_functions[func.name]
-                setProps(nextProps.off, this.props.off);
-            }
-        }
-
-        if (this.props.once && this.props.once !== nextProps.once) {
-            let func = this.convertStringToFunction(this.props.once.callback)
-            if (func) {
-                this.net.once(this.props.once.event_name, func);
-                setProps(nextProps.once, this.props.once);
-            }
-        }
-
-        // Handle canvasToDOM function call
-        if ( isEqual(this.state.canvasToDOM, this.props.canvasToDOM) === false ) {
-            const conversion_results = this.net.canvasToDOM(this.props.canvasToDOM);
-            const conversion_obj = {x: conversion_results.x, y: conversion_results.y};
-            setProps( { canvasToDOM: conversion_obj } );
-            this.state.canvasToDOM = conversion_obj;
-        }
-
-        // Handle DOMtoCanvas function call
-        if ( isEqual(this.state.DOMtoCanvas, this.props.DOMtoCanvas) === false ) {
-            const conversion_results = this.net.DOMtoCanvas(this.props.DOMtoCanvas);
-            const conversion_obj = {x: conversion_results.x, y: conversion_results.y};
-            setProps( { DOMtoCanvas: conversion_obj } );
-            this.state.DOMtoCanvas = conversion_obj;
-        }
-
-        // Handle redraw action
-        if (nextProps.redraw === true){
-            this.net.redraw();
-        }
-
-        // Handle setSize action
-        if (nextProps.setSize !== this.props.setSize){
-            this.net.setSize(nextProps.setSize.width, nextProps.setSize.height);
-            setProps(this.props.setSize, nextProps.setSize);
-        }
-
-        // Handle cluster action
-        if (nextProps.cluster !== this.props.cluster){
-            const cluster_options = this.createClusterOptions(this.props.cluster.options);
-            try {
-                this.net.cluster(cluster_options);
-                if (this.props.cluster.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { cluster: this.props.cluster } );
-            } catch (exception) {
-                console.log("Error: failed to cluster");
-                console.log(exception);
-            }
-        }
-
-        // Handle cluster by connection action
-        if (nextProps.clusterByConnection !== this.props.clusterByConnection && this.props.clusterByConnection !== null){
-            const cluster_options = this.createClusterOptions(this.props.clusterByConnection.options);
-            try {
-                this.net.clusterByConnection(this.props.clusterByConnection.nodeId, cluster_options);
-                if (this.props.clusterByConnection.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { clusterByConnection: this.props.clusterByConnection } );
-            } catch (exception) {
-                console.log("Error: failed to cluster by connection");
-                console.log(exception);
-            }
-        }
-
-            // Handle cluster by connection action
-        if (nextProps.clusterNodesByConnection !== this.props.clusterNodesByConnection && this.props.clusterNodesByConnection !== null){
-            const cluster_options = this.createClusterOptions(this.props.clusterNodesByConnection.options);
-            try {
-                for (let i = 0; i < this.props.clusterNodesByConnection.nodeIds.length; i++) {
-                    this.net.clusterByConnection(this.props.clusterNodesByConnection.nodeIds[i], cluster_options);
-                }
-                if (this.props.clusterNodesByConnection.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { clusterNodesByConnection: this.props.clusterNodesByConnection } );
-            } catch (exception) {
-                console.log("Error: failed to cluster nodes by connection");
-                console.log(exception);
-            }
-        }
-        
-        // Handle cluster by connections action
-        if (nextProps.clusterByConnections !== this.props.clusterByConnections && this.props.clusterByConnections !== null){
-
-            try {
-                for (let i = 0; i < this.props.clusterByConnections.nodeIds.length; i++) {
-                    let cluster_options = this.createClusterOptions(this.props.clusterByConnections.options[i]);
-                    this.net.clusterByConnection(this.props.clusterByConnections.nodeIds[i], cluster_options);
-                }
-                if (this.props.clusterByConnections.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { clusterByConnections: this.props.clusterByConnections } );
-            } catch (exception) {
-                console.log("Error: failed to cluster by connections");
-                console.log(exception);
-            }
-        }
-
-        // Handle cluster by hubsize action
-        if (nextProps.clusterByHubsize !== this.props.clusterByHubsize){
-            const cluster_options = this.createClusterOptions(this.props.clusterByHubsize.options);
-            try {
-                this.net.clusterByHubsize(this.props.clusterByHubsize.hubsize, cluster_options);
-                if (this.props.clusterByHubsize.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { clusterByHubsize: this.props.clusterByHubsize } );
-            } catch (exception) {
-                console.log("Error: failed to cluster by hubsize");
-            }
-        }
-
-        // Handle cluster outliers
-        if (nextProps.clusterOutliers !== this.props.clusterOutliers){
-            const cluster_options = this.createClusterOptions(this.props.clusterOutliers.options);
-            try {
-                this.net.clusterOutliers(cluster_options);
-                if (this.props.clusterOutliers.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { clusterOutliers: this.props.clusterOutliers } );
-            } catch (exception) {
-                console.log("Error: failed to cluster outliers");
-            }
-        }
-
-        // Handle find node
-        if (nextProps.findNode !== this.props.findNode){
-            try {
-                const search_results = this.net.findNode(this.props.findNode.nodeId);
-                setProps( { findNode: { nodeId: this.props.findNode.nodeId, result: search_results.map(String) } } );
-            } catch (exception) {
-                console.log("Error: failed to find node");
-            }
-        }
-
-        // Handle getClusteredEdges
-        if (nextProps.getClusteredEdges !== this.props.getClusteredEdges){
-            try {
-                const search_results = this.net.getClusteredEdges(this.props.getClusteredEdges.baseEdgeId);
-                setProps( { getClusteredEdges: { baseEdgeId: this.props.getClusteredEdges.baseEdgeId,
-                        result: search_results.map(String) } } );
-            } catch (exception) {
-                console.log("Error: failed to get clustered edges");
-            }
-        }
-
-        // Handle getBaseEdges
-        if (nextProps.getBaseEdges !== this.props.getBaseEdges){
-            try {
-                const search_results = this.net.getBaseEdges(this.props.getBaseEdges.clusteredEdgeId);
-                setProps( { getBaseEdges: { clusteredEdgeId: this.props.getBaseEdges.clusteredEdgeId,
-                        result: search_results.map(String) } } );
-            } catch (exception) {
-                console.log("Error: failed to get base edges");
-            }
-        }
-
-        // Handle update edge
-        if (nextProps.updateEdge !== this.props.updateEdge){
-            try {
-                this.net.updateEdge(this.props.updateEdge.startEdgeId, this.props.updateEdge.options);
-                setProps( { updateEdge: this.props.updateEdge } );
-            } catch (exception) {
-                console.log("Error: failed to update edge");
-            }
-        }
-
-        // Handle update clustered node
-        if (nextProps.updateClusteredNode !== this.props.updateClusteredNode){
-            try {
-                this.net.updateClusteredNode(this.props.updateClusteredNode.clusteredNodeId,
-                    this.props.updateClusteredNode.options);
-                setProps( { updateClusteredNode: this.props.updateClusteredNode } );
-            } catch (exception) {
-                console.log("Error: failed to update node");
-            }
-        }
-
-        // Handle is cluster
-        if (nextProps.isCluster !== this.props.isCluster){
-            try {
-                const result = this.net.isCluster(this.props.isCluster.nodeId);
-                setProps( { isCluster: { nodeId: this.props.isCluster.nodeId, result: result } } );
-            } catch (exception) {
-                console.log("Error: failed check if is cluster");
-            }
-        }
-
-        // Handle get nodes in cluster
-        if (nextProps.getNodesInCluster !== this.props.getNodesInCluster){
-            try {
-                const search_results = this.net.getNodesInCluster(this.props.getNodesInCluster.clusteredNodeId);
-                setProps( { getNodesInCluster: { clusteredNodeId: this.props.getNodesInCluster.clusteredNodeId,
-                        result: search_results.map(String) } } );
-            } catch (exception) {
-                console.log("Error: failed to get nodes in cluster");
-            }
-        }
-
-        // Handle open cluster
-        if (nextProps.openCluster !== this.props.openCluster && this.props.openCluster !== null){
-            try {
-                this.net.openCluster(this.props.openCluster.nodeId);
-                if (this.props.openCluster.stabilize === true) {
-                    this.post_clustering_stabilize();
-                }
-                setProps( { openCluster: this.props.openCluster } );
-            } catch (exception) {
-                console.log("Error: failed to open cluster");
-                console.log(exception);
-            }
-        }
-
-        // Handle manipulation methods
-        if (nextProps.enableEditMode === true){
-            this.net.enableEditMode();
-        }
-
-        if (nextProps.disableEditMode === true){
-            this.net.disableEditMode();
-        }
-
-        if (nextProps.addNodeMode === true){
-            this.net.addNodeMode();
-        }
-
-        if (nextProps.editNode === true){
-            this.net.editNode();
-        }
-
-        if (nextProps.addEdgeMode === true){
-            this.net.addEdgeMode();
-        }
-
-        if (nextProps.editEdgeMode === true){
-            this.net.editEdgeMode();
-        }
-
-        if (nextProps.deleteSelected === true){
-            this.net.deleteSelected();
-        }
-
-        // Handle methods to get information on nodes and edges
-        // Handle getPositions function calls
-        if (nextProps.getPositions !== this.props.getPositions){
-            if(this.props.getPositions !== null) {
-                try {
-                    const positions = this.net.getPositions(this.props.getPositions.nodeIds);
-                    setProps({
-                        getPositions: {
-                            nodeIds: this.props.getPositions.nodeIds,
-                            result: positions
-                        }
-                    });
-                } catch (exception) {
-                    console.log("Error: failed to get positions");
-                }
-            }
-        }
-
-        // Handle getPosition function call
-        if (nextProps.getPosition !== this.props.getPosition){
-            if(this.props.getPosition !== null) {
-                try {
-                    const position = this.net.getPosition(this.props.getPosition.nodeId);
-                    setProps( { getPosition: { nodeId: this.props.getPosition.nodeId,
-                            result: position } } );
-                } catch (exception) {
-                    console.log("Error: failed to get node position");
-                }
-            }
-        }
-
-        // Handle storePositions function call
-        if (nextProps.storePositions === true){
-            this.net.storePositions()
-        }
-
-        // Handle moveNode function call
-        if (nextProps.moveNode !== this.props.moveNode){
-            if(this.props.moveNode !== null) {
-                try {
-                    this.net.moveNode(this.props.moveNode.nodeId,
-                        this.props.moveNode.x, this.props.moveNode.y);
-                    setProps({
-                        moveNode: {
-                            nodeId: this.props.moveNode.nodeId,
-                            x: this.props.moveNode.x, y: this.props.moveNode.y
-                        }
-                    });
-                } catch (exception) {
-                    console.log("Error: failed to move node");
-                }
-            }
-        }
-
-        // Handle getBoundingBox function call
-        if (nextProps.getBoundingBox !== this.props.getBoundingBox){
-            try {
-                const boundingBox = this.net.getBoundingBox(this.props.getBoundingBox.nodeId);
-                setProps({
-                    getBoundingBox: {
-                        nodeId: this.props.getBoundingBox.nodeId,
-                        result: boundingBox
-                    }
-                });
-            } catch (exception) {
-                console.log("Error: failed to get the bounding box");
-            }
-        }
-
-        // Handle getConnectedNodes function call
-        if (nextProps.getConnectedNodes !== this.props.getConnectedNodes){
-            if(this.props.getConnectedNodes !== null) {
-                try {
-                    const connectedNodes = this.net.getConnectedNodes(this.props.getConnectedNodes.nodeId,
-                        this.props.getConnectedNodes.direction);
-                    setProps({
-                        getConnectedNodes: {
-                            nodeId: this.props.getConnectedNodes.nodeId,
-                            direction: this.props.getConnectedNodes.direction,
-                            result: connectedNodes
-                        }
-                    });
-                } catch (exception) {
-                    console.log("Error: failed to get the connected nodes");
-                }
-            }
-        }
-
-        // Handle getConnectedEdges function call
-        if (nextProps.getConnectedEdges !== this.props.getConnectedEdges){
-            if(this.props.getConnectedEdges !== null) {
-                try {
-                    const connectedEdges = this.net.getConnectedEdges(this.props.getConnectedEdges.nodeId);
-                    setProps({
-                        getConnectedEdges: {
-                            nodeId: this.props.getConnectedEdges.nodeId,
-                            result: connectedEdges
-                        }
-                    });
-                } catch (exception) {
-                    console.log("Error: failed to get the connected edges");
-                }
-            }
-        }
-
-        // Handle physics events
-        if (nextProps.startSimulation === true){
-            this.net.startSimulation()
-        }
-
-        if (nextProps.stopSimulation === true){
-            this.net.stopSimulation()
-        }
-
-        // Handle stabilize function call
-        if (nextProps.stabilize !== this.props.stabilize){
-            if (this.props.stabilize !== null) {
-                try {
-                    this.net.stabilize(this.props.stabilize);
-                    setProps({stabilize: this.props.stabilize});
-                } catch (exception) {
-                    console.log("Error: failed to stabilize network");
-                }
-            }
-        }
-
-        // Update getSelection
-        if (this.net.getSelection() !== this.props.getSelection) {
-            setProps({getSelection: this.net.getSelection()});
-        }
-
-        // Update getSelectedNodes
-        if (this.net.getSelectedNodes() !== this.props.getSelectedNodes) {
-            setProps({getSelectedNodes: this.net.getSelectedNodes()});
-        }
-
-        // Update getSelectedEdges
-        if (this.net.getSelectedEdges() !== this.props.getSelectedEdges) {
-            setProps({getSelectedEdges: this.net.getSelectedEdges()});
-        }
-
-        // Handle getNodeAt function call
-        if (nextProps.getNodeAt !== this.props.getNodeAt){
-            try {
-                const node_at = this.net.getNodeAt(this.props.getNodeAt.position.x,
-                    this.props.getNodeAt.position.y);
-                setProps( { getNodeAt: { id: this.props.getNodeAt.position,
-                        result: node_at } } );
-            } catch (exception) {
-                console.log("Error: failed to get node at");
-            }
-        }
-
-        // Handle getEdgeAt function call
-        if (nextProps.getEdgeAt !== this.props.getEdgeAt){
-            try {
-                const edge_at = this.net.getEdgeAt(this.props.getEdgeAt.position.x,
-                    this.props.getEdgeAt.position.y);
-                setProps( { getEdgeAt: { id: this.props.getEdgeAt.position,
-                        result: edge_at } } );
-            } catch (exception) {
-                console.log("Error: failed to get edge at");
-            }
-        }
-
-        // Handle selectNodes function call
-        if (nextProps.selectNodes !== this.props.selectNodes){
-            if(this.props.selectNodes !== null) {
-                try {
-                    this.net.selectNodes(this.props.selectNodes.nodeIds,
-                        this.props.selectNodes.highlightEdges);
-                    setProps({selectNodes: this.props.selectNodes});
-                } catch (exception) {
-                    console.log("Error: failed to select nodes");
-                }
-            }
-        }
-
-        // Handle selectEdges function call
-        if (nextProps.selectEdges !== this.props.selectEdges){
-            if (this.props.selectEdges !== null) {
-                try {
-                    this.net.selectEdges(this.props.selectEdges.nodeIds);
-                    setProps({selectEdges: this.props.selectEdges});
-                } catch (exception) {
-                    console.log("Error: failed to select edges");
-                }
-            }
-        }
-
-        // Handle setSelection function call
-        if (nextProps.setSelection !== this.props.setSelection){
-            if (this.props.setSelection !== null) {
-                try {
-                    this.net.setSelection(this.props.setSelection.selection,
-                        this.props.setSelection.options);
-                    setProps({setSelection: this.props.setSelection});
-
-                } catch (exception) {
-                    console.log("Error: failed to set selection");
-                }
-            }
-        }
-
-        // Handle unselectAll function call
-        if (nextProps.unselectAll === true){
-            this.net.unselectAll()
-        }
-
-        // Update getScale
-        if (this.net.getScale() !== this.props.getScale) {
-            setProps({getScale: this.net.getScale()});
-        }
-
-        // Update getViewPosition
-        if (this.net.getViewPosition() !== this.props.getViewPosition) {
-            setProps({getViewPosition: this.net.getViewPosition()});
-        }
-
-        // Handle focus function call
-        if (nextProps.focus !== this.props.focus){
-            try {
-                this.net.focus(this.props.focus.nodeId,
-                    this.props.focus.options);
-                setProps( { focus: this.props.focus } );
-            } catch (exception) {
-                console.log("Error: failed to focus on node");
-                console.log(exception);
-            }
-        }
-
-        // Handle moveTo function call
-        if (nextProps.moveTo !== this.props.moveTo){
-            try {
-                this.net.moveTo(this.props.moveTo.options);
-                setProps( { moveTo: this.props.moveTo } );
-            } catch (exception) {
-                console.log("Error: failed to move to on network");
-            }
-        }
-
-        // Handle fit function call
-        if (nextProps.fit !== this.props.fit){
-            try {
-                this.net.fit(this.props.fit.options);
-                setProps( { fit: this.props.fit } );
-            } catch (exception) {
-                console.log("Error: failed to fit the network");
-                console.log(exception);
-            }
-        }
-
-        // Handle releaseNode function call
-        if (nextProps.releaseNode === true){
-            this.net.releaseNode()
-        }
-
-        // Update getOptionsFromConfigurator
-        if (this.net.getOptionsFromConfigurator() !== this.props.getOptionsFromConfigurator) {
-            setProps({getOptionsFromConfigurator: this.net.getOptionsFromConfigurator()});
-        }
-
-    }
-
-
 
     render() {
         const {id, style} = this.props;
-
-        return (
-            <div id={id} style={style}></div>
-        );
+        return React.createElement('div', {id, style, ref: this.container});
     }
-
 }
 
 DashNetwork.propTypes = {
@@ -1283,7 +663,7 @@ DashNetwork.propTypes = {
     /** Write-only property. Pass true value to this property as an output to call the underlying function on the graph.
      * Set an event listener. Depending on the type of event you get different parameters for
      * the callback function. Look at the event section of the documentation for more information.
-     * callback must contain a valid javascript function
+     * callback must name a function registered in window.dashvisCallbacks.
      * Returns: None
      */
     on: PropTypes.exact({
@@ -1294,7 +674,7 @@ DashNetwork.propTypes = {
     /** Write-only property. Pass true value to this property as an output to call the underlying function on the graph.
      * Remove an event listener.
      * The function you supply has to be the exact same as the one you used in the on function.
-     * If no function is supplied, all listeners will be removed.
+     * A registered callback name is required.
      * Look at the event section of the documentation for more information.
      * Returns: None
      */
@@ -1331,12 +711,7 @@ DashNetwork.propTypes = {
      * This function converts DOM coordinates to coordinate on the canvas.
      * Input and output are in the form of {x:Number,y:Number}.
      * The DOM values are relative to the network container. */
-    DOMtoCanvas: PropTypes.exact(
-        {
-            x: PropTypes.number,
-            y: PropTypes.number
-        }
-    ),
+    DOMtoCanvas: PropTypes.objectOf(PropTypes.number),
 
     /** Write-only property. Pass true value to this property as an output to call the underlying function on the graph.
      * Redraw the network.
@@ -1532,7 +907,7 @@ DashNetwork.propTypes = {
     /** Write-only property. Pass true value to this property as an output to call the underlying function on the graph.
      * Go into addNode mode. Having edit mode or manipulation enabled is not required.
      * To get out of this mode, call disableEditMode().
-     * The callback functions defined in handlerFunctions still apply.
+     * Registered manipulation callbacks still apply.
      * To use these methods without having the manipulation GUI, make sure you set enabled to false.
      * Returns: None
      */
@@ -1714,7 +1089,7 @@ DashNetwork.propTypes = {
             x: PropTypes.number,
             y: PropTypes.number,
         }),
-        result: PropTypes.arrayOf(PropTypes.string),
+        result: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     }),
 
     /** Function call.
@@ -1725,7 +1100,7 @@ DashNetwork.propTypes = {
             x: PropTypes.number,
             y: PropTypes.number,
         }),
-        result: PropTypes.arrayOf(PropTypes.string),
+        result: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     }),
 
     /** Function call.
@@ -1832,6 +1207,7 @@ DashNetwork.propTypes = {
         options: MoveToOptions,
     }),
 
+    /** Fit the network to the viewport. */
     fit: PropTypes.shape({
         options: FitOptions,
     }),

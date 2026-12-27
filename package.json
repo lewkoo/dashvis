@@ -1,6 +1,6 @@
 {
   "name": "dashvis",
-  "version": "0.1.14",
+  "version": "0.2.0",
   "description": "Dash Plotly implementation of vis.js library",
   "repository": {
     "type": "git",
@@ -10,61 +10,40 @@
     "url": "https://github.com/lewkoo/dashvis/issues"
   },
   "homepage": "https://github.com/lewkoo/dashvis",
-  "main": "build/index.js",
+  "main": "dashvis/dashvis.min.js",
   "scripts": {
-    "set_options": "export NODE_OPTIONS=--openssl-legacy-provider",
-    "start": "npm run build && python usage.py",
-    "validate-init": "python _validate_init.py",
-    "prepublishOnly": "npm run validate-init",
-    "publish:npm": "npm publish",
-    "publish:pypi": "python -m twine upload dist/*",
-    "publish:all": "nrm run publish:npm && npm run publish:pypi",
-    "build:devjs": "npm run set_options && webpack --mode development",
-    "build:js": "npm run set_options && webpack --mode production",
-    "build:backends": "dash-generate-components ./src/lib/components dashvis -p package-info.json --r-prefix '' --jl-prefix '' --ignore \\.test\\.",
-    "build:backends-activated": "(. dashvis-venv/bin/activate || dashvis-venv\\scripts\\activate && npm run build:backends)",
-    "build": "npm run build:js && npm run build:backends",
-    "build:dev": "npm run build:devjs && npm run build:backends",
-    "build:activated": "npm run build:js && npm run build:backends-activated",
-    "build:dev:activated": "npm run build:devjs && npm run build:backends-activated",
-    "build:python": "python -m build --wheel --sdist",
-    "build:all": "npm run build && npm run build:python",
-    "build-and-publish": "npm run build:all && npm run publish:all"
+    "build": "webpack --mode production && node --check dashvis/dashvis.min.js && npm run build:backends",
+    "build:backends": "dash-generate-components ./src/lib/components dashvis -p package-info.json --r-prefix \"\" --jl-prefix \"\"",
+    "test": "vitest run --coverage",
+    "start": "npm run build && python usage.py"
   },
   "author": "Levko Ivanchuk <lewkoo@gmail.com>",
-  "license": "MIT, Apache-2.0",
+  "license": "(MIT OR Apache-2.0)",
   "dependencies": {
-    "ramda": "^0.26.1",
-    "vis-data": "^7.1.4",
-    "vis-network": "^9.1.2"
-  },
-  "devDependencies": {
-    "@babel/core": "^7.5.4",
-    "@babel/plugin-proposal-object-rest-spread": "^7.5.4",
-    "@babel/preset-env": "^7.5.4",
-    "@babel/preset-react": "^7.0.0",
-    "@plotly/dash-component-plugins": "^1.2.0",
-    "@plotly/webpack-dash-dynamic-import": "^1.2.0",
-    "babel-eslint": "^10.0.2",
-    "babel-loader": "^8.0.6",
-    "copyfiles": "^2.1.1",
-    "css-loader": "^6.8.1",
-    "eslint": "^6.0.1",
-    "eslint-config-prettier": "^6.0.0",
-    "eslint-plugin-import": "^2.18.0",
-    "eslint-plugin-react": "^7.14.2",
-    "prop-types": "^15.7.2",
-    "react": "^16.8.6",
-    "react-docgen": "^4.1.1",
-    "react-dom": "^16.8.6",
-    "style-loader": "^0.23.1",
-    "styled-jsx": "^5.1.2",
-    "terser-webpack-plugin": "^2.3.0",
-    "webpack": "^5.0.0",
-    "webpack-cli": "^5.1.4"
+    "prop-types": "^15.8.1",
+    "uuid": "^14.0.3",
+    "vis-data": "^8.0.7",
+    "vis-network": "^10.3.14"
   },
   "engines": {
-    "node": ">=8.11.0",
-    "npm": ">=6.1.0"
+    "node": ">=24"
+  },
+  "files": [
+    "dashvis/*.js",
+    "dashvis/*.js.map",
+    "dashvis/*.LICENSE.txt",
+    "LICENSE-APACHE-2.0"
+  ],
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.3.0",
+    "react": "^18.3.1",
+    "react-docgen": "^5.4.3",
+    "react-dom": "^18.3.1",
+    "terser-webpack-plugin": "^5.6.1",
+    "vitest": "^5.1.2",
+    "webpack": "^5.114.4",
+    "webpack-cli": "^8.0.0"
   }
 }

@@ -1,17 +1,16 @@
+from pathlib import Path
 import json
 import pprint
 from datetime import datetime
 
 import dash
-import dash_ace
-import dashvis.stylesheets
 from dash import dcc
 from dash import html
 from dash.dependencies import Input, Output
 from dashvis import DashNetwork
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -67,28 +66,18 @@ def render_hci_content(tab):
         return html.Div([
             dcc.Markdown(id='select_node_output'),
             dcc.Markdown(id='select_edge_output'),
-            dash_ace.DashAceEditor(
+            dcc.Textarea(
                 id='deselect_node_output',
                 value="",
-                theme='github',
-                mode='python',
                 readOnly=True,
-                tabSize=4,
-                height='400px',
-                enableBasicAutocompletion=False,
-                enableLiveAutocompletion=False,
+                style={'height': '400px', 'width': '30em'},
                 placeholder='Python code ...'
             ),
-            dash_ace.DashAceEditor(
+            dcc.Textarea(
                 id='deselect_edge_output',
                 value="",
-                theme='github',
-                mode='python',
                 readOnly=True,
-                tabSize=4,
-                height='400px',
-                enableBasicAutocompletion=False,
-                enableLiveAutocompletion=False,
+                style={'height': '400px', 'width': '30em'},
                 placeholder='Python code ...'
             ),
         ])
@@ -388,4 +377,4 @@ def capture_hide_popup_output(hide_popup):
 
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

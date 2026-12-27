@@ -1,5 +1,5 @@
+from pathlib import Path
 import dash
-import dashvis.stylesheets
 from dash import State
 from dash import dcc
 from dash import html
@@ -9,7 +9,7 @@ from dashvis import DashNetwork
 
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -71,47 +71,25 @@ app.layout = html.Div([
      Input('domToCanvas_button', 'n_clicks')],
     [State('x_input', 'value'),
      State('y_input', 'value')],
-    prevent_initial_callback=True
+    prevent_initial_call=True
 )
 def initiate_coordinate_conversion(ctd_n_clicks, dtc_n_clicks, x_input, y_input):
-    ctx = dash.callback_context
-    button_id = None
-    if not ctx.triggered_id:
+    if x_input is None or y_input is None:
         raise dash.exceptions.PreventUpdate
-    else:
-        button_id = ctx.triggered_id
-
-    canvasToDom = {}
-    domToCanvas = {}
-
-    if "canvasToDom" in button_id:
-        canvasToDom = {'x': x_input, 'y': y_input}
-
-    else:
-        domToCanvas = {'x': x_input, 'y': y_input}
-
-    return canvasToDom, domToCanvas
+    point = {"x": x_input, "y": y_input}
+    return (point, None) if dash.ctx.triggered_id == "canvasToDom_button" else (None, point)
 
 
 @app.callback(Output('x_output', 'children'),
               Output('y_output', 'children'),
               Input('network', 'canvasToDOM'),
               Input('network', 'DOMtoCanvas'),
-              prevent_initial_callbacks=True)
+              prevent_initial_call=True)
 def process_coordinate_conversion(canvasToDOM, DOMtoCanvas):
-    if canvasToDOM is None and DOMtoCanvas is None:
+    result = canvasToDOM or DOMtoCanvas
+    if not result:
         raise dash.exceptions.PreventUpdate
-
-    result_obj = None
-    if canvasToDOM['x'] and canvasToDOM['y']:
-        result_obj = canvasToDOM
-    elif DOMtoCanvas['x'] and DOMtoCanvas['y']:
-        result_obj = DOMtoCanvas
-
-    if not result_obj:
-        raise dash.exceptions.PreventUpdate
-    else:
-        return result_obj['x'], result_obj['y']
+    return result["x"], result["y"]
 
 
 @app.callback(Output('network', 'setSize'), [
@@ -130,4 +108,4 @@ def resize_graph(n_clicks, cur_width, cur_height):
 server = app.server
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

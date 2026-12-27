@@ -1,18 +1,18 @@
+from dash import dcc
+from pathlib import Path
 import json
 from datetime import datetime
 
 import dash
-import dash_ace
-import dashvis.stylesheets
 from dash import html
 from dash.dependencies import Input, Output
 from dashvis import DashNetwork
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET])
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"))
 
 # Enable vis.js network built-it configurator UI
-network_options = default_options_
+network_options = {**default_options_, "configure": default_options_["configure"].copy()}
 network_options['configure']['enabled'] = True
 
 network = DashNetwork(
@@ -34,31 +34,21 @@ app.layout = html.Div([
             html.Tr([
                 html.Td([
                     html.Label("Configuration changed event output:"),
-                    dash_ace.DashAceEditor(
+                    dcc.Textarea(
                         id='configuration-changed-event-output',
                         value="",
-                        theme='github',
-                        mode='python',
                         readOnly=True,
-                        tabSize=4,
-                        height='400px',
-                        enableBasicAutocompletion=False,
-                        enableLiveAutocompletion=False,
+                        style={'height': '400px', 'width': '30em'},
                         placeholder='Python code ...'
                     )
                 ]),
                 html.Td([
                     html.Label("Get options from configurator output:"),
-                    dash_ace.DashAceEditor(
+                    dcc.Textarea(
                         id='get-options-from-configurator-output',
                         value="",
-                        theme='github',
-                        mode='python',
                         readOnly=True,
-                        tabSize=4,
-                        height='400px',
-                        enableBasicAutocompletion=False,
-                        enableLiveAutocompletion=False,
+                        style={'height': '400px', 'width': '30em'},
                         placeholder='Python code ...'
                     )
                 ])
@@ -87,4 +77,4 @@ def from_input_to_network(data):
 
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

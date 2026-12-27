@@ -1,17 +1,15 @@
+from pathlib import Path
 import dash
-import dash_ace
-import dashvis.stylesheets
 from dash import State
 from dash import dcc
 from dash import html
 from dash.dependencies import Input
 from dash.dependencies import Output
 from dashvis import DashNetwork
-from _common import str_to_dict, dict_to_str
 
-from usage_examples._common import default_options_
+from usage_examples._common import default_options_, str_to_dict
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -30,69 +28,26 @@ app.layout = html.Div([
     html.Br(),
     html.Div([
         html.H4("Clustering"),
-        html.H4("Write your custom joinCondition(...) callback:"),
-        dash_ace.DashAceEditor(
-            id='join-condition-input',
-            value='''function(nodeOptions) {
-return nodeOptions.cid === 1;
-} 
-// Note if using clusterByConnection then you need to provide a function which accepts two parameters (see vis.js docs)
-''',
-            theme='github',
-            mode='javascript',
-            tabSize=4,
-            # width='20em',
-            # height='15em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
-            placeholder='Javascript code ...'
-        ),
-        html.H4("Write your custom processProperties(...) callback:"),
-        dash_ace.DashAceEditor(
-            id='process-properties-input',
-            value='''function (clusterOptions, childNodes, childEdges) {
-return clusterOptions;
-} 
-''',
-            theme='github',
-            mode='javascript',
-            tabSize=4,
-            # width='20em',
-            # height='15em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
-            placeholder='Javascript code ...'
-        ),
+        html.Label("Registered join-condition callback"),
+        dcc.Dropdown(id="join-condition-input", options=["joinFirst"], value="joinFirst", clearable=False),
+        html.Label("Registered process-properties callback"),
+        dcc.Dropdown(id="process-properties-input", options=["keepProperties"], value="keepProperties", clearable=False),
         html.H4("Write your custom clusterNodeProperties(...) dictionary:"),
-        dash_ace.DashAceEditor(
+        dcc.Textarea(
             id='cluster-node-properties-input',
             value='''{
 # Python dictionary with node properties
 } 
 ''',
-            theme='github',
-            mode='python',
-            tabSize=4,
-            # width='20em',
-            # height='15em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
             placeholder='Python code ...'
         ),
         html.H4("Write your custom clusterEdgeProperties(...) dictionary:"),
-        dash_ace.DashAceEditor(
+        dcc.Textarea(
             id='cluster-edge-properties-input',
             value='''{
 # Python dictionary with edge properties
 } 
 ''',
-            theme='github',
-            mode='python',
-            tabSize=4,
-            # width='20em',
-            # height='15em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
             placeholder='Python code ...'
         ),
         html.Div([
@@ -111,16 +66,9 @@ return clusterOptions;
                 html.Button("Cluster outliers", id="clusterOutliers_button"),
             ]
         ),
-        dash_ace.DashAceEditor(
+        dcc.Textarea(
             id='search_results',
             value="",
-            theme='github',
-            mode='python',
-            tabSize=4,
-            # width='20em',
-            # height='15em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
             placeholder='Python code ...'
         ),
         html.Button("Find node", id="findNode_button"),
@@ -134,7 +82,7 @@ return clusterOptions;
     State('process-properties-input', 'value'),
     State('cluster-node-properties-input', 'value'),
     State('cluster-edge-properties-input', 'value'),
-    prevent_initial_callbacks=False
+    prevent_initial_call=False
 )
 def cluster(n_clicks, joinCondition, processProperties, clusterNodeProperties, clusterEdgeProperties):
     clusterNodeProperties = str_to_dict(clusterNodeProperties)
@@ -161,7 +109,7 @@ def cluster(n_clicks, joinCondition, processProperties, clusterNodeProperties, c
     State('process-properties-input', 'value'),
     State('cluster-node-properties-input', 'value'),
     State('cluster-edge-properties-input', 'value'),
-    prevent_initial_callbacks=False
+    prevent_initial_call=False
 )
 def clusterByConnection(n_clicks, cluster_node_id, joinCondition, processProperties, clusterNodeProperties,
                         clusterEdgeProperties):
@@ -190,7 +138,7 @@ def clusterByConnection(n_clicks, cluster_node_id, joinCondition, processPropert
     State('process-properties-input', 'value'),
     State('cluster-node-properties-input', 'value'),
     State('cluster-edge-properties-input', 'value'),
-    prevent_initial_callbacks=False
+    prevent_initial_call=False
 )
 def clusterByHubsize(n_clicks, hubsize, joinCondition, processProperties, clusterNodeProperties,
                      clusterEdgeProperties):
@@ -218,7 +166,7 @@ def clusterByHubsize(n_clicks, hubsize, joinCondition, processProperties, cluste
     State('process-properties-input', 'value'),
     State('cluster-node-properties-input', 'value'),
     State('cluster-edge-properties-input', 'value'),
-    prevent_initial_callbacks=False
+    prevent_initial_call=False
 )
 def clusterOutliers(n_clicks, joinCondition, processProperties, clusterNodeProperties,
                     clusterEdgeProperties):
@@ -242,7 +190,7 @@ def clusterOutliers(n_clicks, joinCondition, processProperties, clusterNodePrope
     Output('network', 'findNode'),
     Input('findNode_button', 'n_clicks'),
     State('cluster_node_id', 'value'),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def findNode(n_clicks, nodeId):
     if not n_clicks:
@@ -257,7 +205,7 @@ def findNode(n_clicks, nodeId):
 @app.callback(
     Output('search_results', 'value'),
     Input('network', 'findNode'),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handleFindNodeOutput(results):
     return str(results['result'])
@@ -265,4 +213,4 @@ def handleFindNodeOutput(results):
 server = app.server
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

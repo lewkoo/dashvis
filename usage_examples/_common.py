@@ -45,12 +45,8 @@ physics_ = {
 manipulation_ = {
     'enabled': True,
     'initiallyActive': True,
-    'addNode': """function(nodeData,callback) {
-      nodeData.label = 'hello world';
-      callback(nodeData);
-}""",
+    'addNode': 'labelNode',
     'addEdge': True,
-    'editNode': None,
     'editEdge': True,
     'deleteNode': True,
     'deleteEdge': True,
@@ -83,14 +79,7 @@ default_options_ = dict(autoResize=True, height=height_, width=width_, configure
 
 def str_to_dict(str_data: str) -> dict:
     try:
-        return ast.literal_eval(str_data)
-    except Exception as e:
-        print(e)
+        value = ast.literal_eval(str_data)
+    except (SyntaxError, ValueError, TypeError):
         return {}
-
-def dict_to_str(dict_data: dict) -> str:
-    try:
-        return ast.literal_eval(dict_data)
-    except Exception as e:
-        print(e)
-        return {}
+    return value if isinstance(value, dict) else {}

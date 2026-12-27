@@ -1,9 +1,8 @@
+from pathlib import Path
 import json
 import random
 
 import dash
-import dash_ace
-import dashvis.stylesheets
 from dash import Input
 from dash import Output
 from dash import State
@@ -13,7 +12,7 @@ from dashvis import DashNetwork
 
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -34,19 +33,13 @@ app.layout = html.Div([
         html.Button("Get Selection", id="getSelection_button"),
         html.Button("Get Selected Nodes", id="getSelectedNodes_button"),
         html.Button("Get Selected Edges", id="getSelectedEdges_button"),
-        dash_ace.DashAceEditor(
+        dcc.Textarea(
             id='data-output',
             value='''{
 # Here you'll see the output of the operations triggered by the buttons above.
 } 
 ''',
-            theme='github',
-            mode='python',
-            tabSize=4,
-            # width='20em',
-            height='25em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
+            style={'height': '25em', 'width': '30em'},
             placeholder='Python code ...'
         ),
     ]),
@@ -62,19 +55,13 @@ app.layout = html.Div([
         ]),
         html.Button("Get Node At", id="getNodeAt_button"),
         html.Button("Get Edge At", id="getEdgeAt_button"),
-        dash_ace.DashAceEditor(
+        dcc.Textarea(
             id='get-output',
             value='''{
 # Here you'll see the output of the operations triggered by the buttons above.
 } 
 ''',
-            theme='github',
-            mode='python',
-            tabSize=4,
-            # width='20em',
-            height='25em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
+            style={'height': '25em', 'width': '30em'},
             placeholder='Python code ...'
         ),
     ]),
@@ -119,7 +106,7 @@ callback_ouputs = {
             'getSelectedEdges_button': Input('getSelectedEdges_button', 'n_clicks'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_button_press(inputs):
     # Get the button id
@@ -148,7 +135,7 @@ def handle_button_press(inputs):
             'getSelectedEdges': Input('network', 'getSelectedEdges'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_result_generation(inputs):
     # Get the result
@@ -178,7 +165,7 @@ get_callback_ouputs = {
             'y_input': State('y_input', 'value'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_get_button_press(inputs, state):
     # Get the button id
@@ -210,7 +197,7 @@ def handle_get_button_press(inputs, state):
             'getEdgeAt': Input('network', 'getEdgeAt'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_get_results(inputs):
     # Get the result
@@ -245,7 +232,7 @@ select_ouputs = {
             'extra_options': State('extra_options', 'value'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_button_press(inputs, state):
     # Get the button id
@@ -292,4 +279,4 @@ def handle_button_press(inputs, state):
 server = app.server
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

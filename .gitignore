@@ -353,3 +353,8 @@ examples/**/Manifest.toml
 /dashvis/dashvis.min.js.LICENSE.txt
 /dashvis/package-info.json
 /.vscode
+
+.idea/
+*.js.map
+coverage.json
+!/.github/coverage.json

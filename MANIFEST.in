@@ -1,11 +1,3 @@
-include dashvis/dashvis.min.js
-include dashvis/dashvis.min.js.map
-include dashvis/async-*.js
-include dashvis/async-*.js.map
-include dashvis/*-shared.js
-include dashvis/*-shared.js.map
-include dashvis/metadata.json
-include dashvis/package-info.json
-include README.md
-include LICENSE
-include package.json
+include dashvis/dashvis.min.js dashvis/dashvis.min.js.map dashvis/dashvis.min.js.LICENSE.txt
+include dashvis/metadata.json dashvis/package-info.json
+include package.json LICENSE LICENSE-APACHE-2.0

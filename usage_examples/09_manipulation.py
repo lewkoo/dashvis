@@ -1,17 +1,15 @@
+from pathlib import Path
 import dash
-import dash_ace
-import dashvis.stylesheets
 from dash import State
 from dash import dcc
 from dash import html
 from dash.dependencies import Input
 from dash.dependencies import Output
 from dashvis import DashNetwork
-from _common import str_to_dict, dict_to_str
 
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -64,7 +62,7 @@ callback_ouputs = {
             'deleteSelected_button': Input('deleteSelected_button', 'n_clicks'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_manipulation_methods(inputs):
     # Get the button id
@@ -83,4 +81,4 @@ def handle_manipulation_methods(inputs):
 server = app.server
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

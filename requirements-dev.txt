@@ -1,7 +1,5 @@
-# dash is required to call `build:py`
-dash[dev,testing]>=2.0.0
-wheel
-dash-ace
+-r requirements.txt
 build
-twine
-pylint
+pytest
+pytest-cov
+playwright

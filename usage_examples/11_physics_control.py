@@ -1,7 +1,7 @@
+from pathlib import Path
 import random
 
 import dash
-import dashvis.stylesheets
 from dash import Input
 from dash import Output
 from dash import State
@@ -11,7 +11,7 @@ from dashvis import DashNetwork
 
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 # Generate a large random network
@@ -87,7 +87,7 @@ callback_ouputs = {
             'num_iterations': State('num_iterations', 'value'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_button_press(inputs, state):
     # Get the button id
@@ -110,4 +110,4 @@ def handle_button_press(inputs, state):
 server = app.server
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

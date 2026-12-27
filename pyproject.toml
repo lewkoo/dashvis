@@ -1,3 +1,27 @@
 [build-system]
-requires = ["setuptools>=46.4.0", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "dashvis"
+version = "0.2.0"
+description = "Interactive vis-network graphs for Plotly Dash"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+authors = [{name = "Levko Ivanchuk", email = "lewkoo@gmail.com"}]
+requires-python = ">=3.11"
+dependencies = ["dash>=4.5,<5"]
+
+[project.urls]
+Homepage = "https://github.com/lewkoo/dashvis"
+
+[tool.setuptools]
+packages = ["dashvis"]
+
+[tool.coverage.run]
+branch = true
+source = ["dashvis"]
+omit = ["*/DashNetwork.py", "*/_imports_.py"]
+
+[tool.coverage.report]
+fail_under = 90

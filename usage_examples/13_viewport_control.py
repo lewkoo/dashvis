@@ -1,9 +1,8 @@
+from pathlib import Path
 import json
 import random
 
 import dash
-import dash_ace
-import dashvis.stylesheets
 from dash import Input
 from dash import Output
 from dash import State
@@ -13,7 +12,7 @@ from dashvis import DashNetwork
 
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -33,19 +32,13 @@ app.layout = html.Div([
     html.Div([
         html.Button("Get Scale", id="getScale_button"),
         html.Button("Get View Position", id="getViewPosition_button"),
-        dash_ace.DashAceEditor(
+        dcc.Textarea(
             id='data-output',
             value='''{
 # Here you'll see the output of the operations triggered by the buttons above.
 } 
 ''',
-            theme='github',
-            mode='python',
-            tabSize=4,
-            # width='20em',
-            height='25em',
-            enableBasicAutocompletion=False,
-            enableLiveAutocompletion=False,
+            style={'height': '25em', 'width': '30em'},
             placeholder='Python code ...'
         ),
     ]),
@@ -185,7 +178,7 @@ callback_ouputs = {
             'getViewPosition_button': Input('getViewPosition_button', 'n_clicks'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_button_press(inputs):
     # Get the button id
@@ -213,7 +206,7 @@ def handle_button_press(inputs):
             'getViewPosition': Input('network', 'getViewPosition'),
         }
     ),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_result_generation(inputs):
     # Get the result
@@ -237,7 +230,7 @@ def handle_result_generation(inputs):
     State('animation_enabled', 'value'),
     State('animation_duration', 'value'),
     State('easing_function', 'value'),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_focus(n_clicks, node_id, scale, x_offset, y_offset, locked, animation_enabled,
                  animation_duration, easing_function):
@@ -273,7 +266,7 @@ def handle_focus(n_clicks, node_id, scale, x_offset, y_offset, locked, animation
     State('move_to_animation_enabled', 'value'),
     State('move_to_animation_duration', 'value'),
     State('move_to_easing_function', 'value'),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_move_to(n_clicks, scale, x_position, y_position, x_offset, y_offset, locked, animation_enabled,
                    animation_duration, easing_function):
@@ -309,7 +302,7 @@ def handle_move_to(n_clicks, scale, x_position, y_position, x_offset, y_offset, 
     State('fit_animation_enabled', 'value'),
     State('fit_animation_duration', 'value'),
     State('fit_easing_function', 'value'),
-    prevent_initial_callbacks=True
+    prevent_initial_call=True
 )
 def handle_fit(n_clicks, node_id, min_zoom_level, max_zoom_level, animation_enabled, animation_duration, easing_function):
     if not n_clicks:
@@ -331,4 +324,4 @@ def handle_fit(n_clicks, node_id, min_zoom_level, max_zoom_level, animation_enab
 server = app.server
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)

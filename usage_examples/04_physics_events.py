@@ -1,7 +1,7 @@
+from pathlib import Path
 import pprint
 
 import dash
-import dashvis.stylesheets
 from dash import dcc
 from dash import html
 from dash.dependencies import Input
@@ -10,7 +10,7 @@ from dashvis import DashNetwork
 
 from usage_examples._common import default_options_
 
-app = dash.Dash(__name__, external_stylesheets=[dashvis.stylesheets.VIS_NETWORK_STYLESHEET],
+app = dash.Dash(__name__, assets_folder=str(Path(__file__).resolve().parents[1] / "assets"),
                 suppress_callback_exceptions=True)
 
 network = DashNetwork(
@@ -98,4 +98,4 @@ def capture_stabilized_output(stabilized):
     ```'''.format(pprint.pformat(stabilized, indent=4, width=200, compact=False, sort_dicts=True))
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)
